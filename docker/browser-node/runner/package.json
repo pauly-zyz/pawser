@@ -1,0 +1,6 @@
+{
+  "name": "pawser-browser-runner",
+  "private": true,
+  "type": "module",
+  "dependencies": { "playwright-core": "1.66.1", "ws": "^8.18.3" }
+}

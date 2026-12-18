@@ -1,0 +1,226 @@
+// Pawser data model. Money is tracked as *credit minutes* (integer); one
+// minute of an active browser costs one credit minute.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+
+  profiles      BrowserProfile[]
+  apiKeys       ApiKey[]
+  sessions      Session[]
+  ledger        CreditLedgerEntry[]
+  payments      Payment[]
+  paymentQuotes PaymentQuote[]
+}
+
+/// One-time email login token. Only the SHA-256 hash is stored.
+model MagicLinkToken {
+  id         String    @id @default(cuid())
+  email      String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email])
+}
+
+/// Dashboard login session (cookie). Only the SHA-256 hash is stored.
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// API key for the MCP endpoint, scoped to a user or to a single profile.
+/// Format shown once to the user: pwsr_<prefix>_<secret>; only sha256(full key) is stored.
+model ApiKey {
+  id         String          @id @default(cuid())
+  userId     String
+  profileId  String?
+  name       String
+  prefix     String          @unique
+  keyHash    String          @unique
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime        @default(now())
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile    BrowserProfile? @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum ProfileStatus {
+  stopped
+  starting
+  idle
+  working
+  human_takeover
+  pausing
+  error
+}
+
+model BrowserProfile {
+  id            String        @id @default(cuid())
+  userId        String
+  name          String
+  status        ProfileStatus @default(stopped)
+  statusMessage String?
+  /// Per-profile data key (AES-256-GCM), wrapped with the master key. Base64.
+  wrappedKey    String
+  /// Object key of the latest encrypted archive in S3; null until first pause.
+  archiveKey    String?
+  archiveBytes  Int?
+  /// URLs of the tabs open at the last pause (fallback for session restore).
+  lastTabs      Json?
+  lastActionAt  DateTime?
+  lastStartedAt DateTime?
+  lastPausedAt  DateTime?
+  /// Set while a human has taken over; MCP tools are locked.
+  takeoverAt    DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  deletedAt     DateTime?
+
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  apiKeys        ApiKey[]
+  runtimeSessions RuntimeSession[]
+  actionLogs     ActionLog[]
+  humanRequests  HumanRequest[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+/// One continuous run of a profile's container; the unit of metering.
+model RuntimeSession {
+  id             String         @id @default(cuid())
+  profileId      String
+  userId         String
+  startedAt      DateTime       @default(now())
+  endedAt        DateTime?
+  /// Minutes already debited from the ledger for this session.
+  billedMinutes  Int            @default(0)
+  endReason      String?
+  profile        BrowserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@index([endedAt])
+}
+
+model ActionLog {
+  id         String         @id @default(cuid())
+  profileId  String
+  apiKeyId   String?
+  tool       String
+  /// Arguments with secrets redacted. Never contains cookies.
+  args       Json
+  ok         Boolean
+  /// Short result summary or error code (never page content dumps).
+  result     String?
+  durationMs Int
+  createdAt  DateTime       @default(now())
+  profile    BrowserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, createdAt])
+}
+
+enum HumanRequestStatus {
+  open
+  resolved
+  cancelled
+}
+
+model HumanRequest {
+  id         String             @id @default(cuid())
+  profileId  String
+  reason     String
+  status     HumanRequestStatus @default(open)
+  createdAt  DateTime           @default(now())
+  resolvedAt DateTime?
+  profile    BrowserProfile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, status])
+}
+
+enum LedgerKind {
+  grant
+  payment
+  usage
+  adjustment
+}
+
+/// Append-only credit ledger. Balance = SUM(deltaMinutes).
+model CreditLedgerEntry {
+  id             String     @id @default(cuid())
+  userId         String
+  kind           LedgerKind
+  /// Positive for credits, negative for usage.
+  deltaMinutes   Int
+  /// Idempotency key, e.g. "grant:signup", "payment:<id>", "usage:<session>:<minute>".
+  idempotencyKey String     @unique
+  memo           String?
+  createdAt      DateTime   @default(now())
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// x402 payment requirements handed out in a 402 response.
+model PaymentQuote {
+  id            String    @id @default(cuid())
+  userId        String
+  /// Unique nonce bound into the payment (EIP-3009 nonce or memo); anti-replay.
+  nonce         String    @unique
+  amountAtomic  String
+  minutes       Int
+  payTo         String
+  asset         String
+  chainId       Int
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum PaymentStatus {
+  pending
+  confirmed
+  failed
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  userId       String
+  quoteId      String?       @unique
+  scheme       String
+  chainId      Int
+  /// On-chain transaction hash; unique so a transfer can never be credited twice.
+  txHash       String        @unique
+  payer        String
+  amountAtomic String
+  minutes      Int
+  status       PaymentStatus @default(pending)
+  createdAt    DateTime      @default(now())
+  confirmedAt  DateTime?
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}

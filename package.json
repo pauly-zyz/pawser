@@ -1,0 +1,21 @@
+{
+  "name": "pawser",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:docker": "PAWSER_DOCKER_TESTS=1 vitest run",
+    "db:generate": "pnpm --filter @pawser/api db:generate",
+    "db:migrate": "pnpm --filter @pawser/api db:migrate",
+    "image:browser": "docker build -t pawser/browser-node:dev docker/browser-node"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+onlyBuiltDependencies:
+  - prisma
+  - "@prisma/engines"
+  - "@prisma/client"
+  - esbuild
+  - cpu-features
+  - ssh2
+ignoredBuiltDependencies:
+  - protobufjs
