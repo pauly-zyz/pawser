@@ -37,6 +37,7 @@
     "@types/tar-stream": "^3.1.5",
     "@types/ws": "^8.18.2",
     "prisma": "7.10.1",
+    "viem": "^2.58.14",
     "vitest": "^5.1.2"
   }
 }

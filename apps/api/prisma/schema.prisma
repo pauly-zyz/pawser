@@ -214,6 +214,8 @@ model Payment {
   chainId      Int
   /// On-chain transaction hash; unique so a transfer can never be credited twice.
   txHash       String        @unique
+  /// Scheme-level replay key: "<payer>:<eip3009 nonce>" or "tx:<hash>".
+  paymentNonce String        @unique
   payer        String
   amountAtomic String
   minutes      Int

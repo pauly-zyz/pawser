@@ -113,7 +113,29 @@ const ALLOWED_SCHEMES = new Set(["http:", "https:", "about:", "data:", "blob:"])
 
 export type UrlCheck = { ok: true; url: URL } | { ok: false; reason: string };
 
-export function checkNavigableUrl(input: string): UrlCheck {
+/** True when `host` is an IP literal inside one of `cidrs` (development allowlist). */
+export function inCidrs(host: string, cidrs: readonly string[]): boolean {
+  if (!cidrs.length) return false;
+  const raw = host.startsWith("[") ? host.slice(1, -1) : host;
+  const v4 = parseWhatwgIpv4(raw);
+  const ip = v4 ?? raw;
+  if (!ipaddr.isValid(ip)) return false;
+  const addr = ipaddr.parse(ip);
+  return cidrs.some((c) => {
+    try {
+      const [range, bits] = ipaddr.parseCIDR(c);
+      return range.kind() === addr.kind() && addr.match([range, bits] as never);
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * Checks a URL the agent wants to open. `allowCidrs` is the development-only
+ * exception list (RUNTIME_ALLOW_CIDRS); it is empty in production.
+ */
+export function checkNavigableUrl(input: string, allowCidrs: readonly string[] = []): UrlCheck {
   let url: URL;
   try {
     url = new URL(input);
@@ -121,7 +143,7 @@ export function checkNavigableUrl(input: string): UrlCheck {
     return { ok: false, reason: "invalid_url" };
   }
   if (!ALLOWED_SCHEMES.has(url.protocol)) return { ok: false, reason: `scheme_not_allowed:${url.protocol}` };
-  if ((url.protocol === "http:" || url.protocol === "https:") && isBlockedHost(url.hostname)) {
+  if ((url.protocol === "http:" || url.protocol === "https:") && isBlockedHost(url.hostname) && !inCidrs(url.hostname, allowCidrs)) {
     return { ok: false, reason: "private_network_blocked" };
   }
   return { ok: true, url };

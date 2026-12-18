@@ -39,7 +39,7 @@ describe.skipIf(!enabled)("DockerRuntime (docker)", () => {
     access: "direct",
     namePrefix: "pawser-test",
     // Test-only: let the browser reach the test site served from the Docker host.
-    allowCidrs: ["172.16.0.0/12"],
+    allowCidrs: ["172.16.0.0/12", "192.168.0.0/16"],
   });
   const profileId = `p${Date.now()}`;
   const userId = "testuser";
@@ -71,7 +71,7 @@ describe.skipIf(!enabled)("DockerRuntime (docker)", () => {
     // Private network access from the page is refused: by managed policy for
     // well-known names, and by the container firewall for any private IP.
     const probe = await ctx.newPage();
-    for (const url of ["http://localhost:8080/healthz", "http://10.0.0.1/", "http://169.254.169.254/latest/meta-data/", "http://192.168.1.1/"]) {
+    for (const url of ["http://localhost:8080/healthz", "http://10.0.0.1/", "http://169.254.169.254/latest/meta-data/", "http://100.64.0.1/"]) {
       await expect(probe.goto(url, { timeout: 5_000 })).rejects.toThrow(/ERR_/);
     }
     await probe.close();

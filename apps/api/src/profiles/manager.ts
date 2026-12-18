@@ -22,6 +22,8 @@ export interface ProfileManagerOptions {
   /** Idle timeout while a human has control (input on the live view counts as activity). */
   takeoverIdleTimeoutMs: number;
   maxArchiveBytes: number;
+  /** Development-only CIDRs exempt from the private-network block. */
+  allowCidrs?: readonly string[];
   /** Returns false when the user may not start a browser (no credits). */
   canStart: (userId: string) => Promise<boolean>;
   /** Called after a runtime session ended (final metering). */
@@ -151,7 +153,7 @@ export class ProfileManager {
     while (Date.now() < deadline && restored().length < saved.length) await sleep(250);
     if (saved.length && restored().length === 0) {
       for (const url of saved) {
-        if (!checkNavigableUrl(url).ok) continue;
+        if (!checkNavigableUrl(url, this.o.allowCidrs).ok) continue;
         const page = await ctx.newPage();
         await page.goto(url, { timeout: 15_000 }).catch(() => undefined);
       }

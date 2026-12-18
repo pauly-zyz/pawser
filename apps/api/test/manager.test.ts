@@ -21,7 +21,7 @@ describe.skipIf(!dockerEnabled || !dbUrl)("ProfileManager (docker + db)", () => 
     image: process.env.PAWSER_BROWSER_IMAGE ?? "pawser/browser-node:dev",
     access: "direct",
     namePrefix: "pawser-mtest",
-    allowCidrs: ["172.16.0.0/12"],
+    allowCidrs: ["172.16.0.0/12", "192.168.0.0/16"],
   });
   let manager: ProfileManager;
   let userId: string;
@@ -60,7 +60,7 @@ describe.skipIf(!dockerEnabled || !dbUrl)("ProfileManager (docker + db)", () => 
 
   async function siteUrl(): Promise<string> {
     const net = await runtime.docker.getNetwork(runtime.networkName(userId)).inspect();
-    return `http://${net.IPAM.Config[0].Gateway}:${(site.address() as AddressInfo).port}`;
+    return `http://${net.IPAM!.Config![0]!.Gateway}:${(site.address() as AddressInfo).port}`;
   }
 
   it("pauses to an encrypted archive and resumes logged in with tabs", async () => {

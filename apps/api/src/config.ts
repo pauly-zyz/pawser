@@ -52,6 +52,28 @@ const schema = z.object({
   // Credits
   FREE_CREDIT_MINUTES: z.coerce.number().int().min(0).default(60),
 
+  // Payments: x402 on Robinhood Chain. Values come from env (see .env.example and
+  // https://docs.robinhood.com/chain/connecting/); nothing chain-specific is hardcoded.
+  CHAIN_ID: z.coerce.number().int().positive().optional(),
+  RPC_URL: z.string().url().optional(),
+  /** USDG token contract on the chain above. */
+  USDG_ADDRESS: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
+  /** Override the token's EIP-712 domain when the contract does not expose eip712Domain(). */
+  USDG_EIP712_NAME: z.string().optional(),
+  USDG_EIP712_VERSION: z.string().optional(),
+  /** Treasury (payTo) address. Only the address: the treasury key never touches this server. */
+  TREASURY_ADDRESS: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
+  /** Hot wallet that submits transferWithAuthorization and pays gas in ETH. Keep minimal funds on it. */
+  FACILITATOR_PRIVATE_KEY: z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional(),
+  /** auto: EIP-3009 "exact" if the token supports it, else the signed-transfer fallback. */
+  PAYMENT_SCHEME: z.enum(["auto", "exact", "pawser-transfer"]).default("auto"),
+  /** Price of one credit minute in USDG atomic units (USDG has 6 decimals: 1000 = $0.001). */
+  PRICE_PER_MINUTE_ATOMIC: z.coerce.bigint().positive().default(1000n),
+  /** Minutes sold by default in one x402 payment. */
+  TOPUP_MINUTES: z.coerce.number().int().positive().default(60),
+  MIN_CONFIRMATIONS: z.coerce.number().int().min(1).default(1),
+  QUOTE_TTL_SECONDS: z.coerce.number().int().min(60).default(600),
+
   // Rate limits
   RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(120),
   /** Comma-separated origins allowed to call the API from a browser (dashboard). */

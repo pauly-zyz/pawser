@@ -1,5 +1,4 @@
 import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { createGzip, createGunzip } from "node:zlib";
 import tar from "tar-stream";
 
@@ -35,44 +34,54 @@ export function isExcluded(name: string): boolean {
  * Re-packs a tar stream without cache entries and gzips it into a buffer.
  * `maxBytes` caps both the uncompressed profile size and the compressed result.
  */
-export async function packProfile(source: Readable, maxBytes: number): Promise<Buffer> {
-  const extract = tar.extract();
-  const pack = tar.pack();
-  let uncompressed = 0;
-  extract.on("entry", (header, stream, next) => {
-    if (isExcluded(header.name) || (header.type !== "file" && header.type !== "directory")) {
-      stream.on("end", next);
-      stream.resume();
-      return;
-    }
-    uncompressed += header.size ?? 0;
-    if (uncompressed > maxBytes) {
-      extract.destroy(new Error(`profile archive exceeds ${maxBytes} bytes`));
-      return;
-    }
-    stream.pipe(pack.entry(header, next));
-  });
-  extract.on("finish", () => pack.finalize());
+export function packProfile(source: Readable, maxBytes: number): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    const extract = tar.extract();
+    const pack = tar.pack();
+    const gzip = createGzip({ level: 6 });
+    const chunks: Buffer[] = [];
+    let uncompressed = 0;
+    let compressed = 0;
+    let settled = false;
 
-  const chunks: Buffer[] = [];
-  let size = 0;
-  const collect = async function* (src: AsyncIterable<Buffer>) {
-    for await (const c of src) {
-      size += c.length;
-      if (size > maxBytes) throw new Error(`profile archive exceeds ${maxBytes} bytes`);
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      for (const st of [source, extract, pack, gzip] as { destroy: (e?: Error) => void; on: (ev: string, fn: () => void) => void }[]) {
+        st.on("error", () => undefined); // swallow follow-up errors from teardown
+        st.destroy();
+      }
+      reject(err);
+    };
+
+    extract.on("entry", (header, stream, next) => {
+      const skip = isExcluded(header.name) || (header.type !== "file" && header.type !== "directory");
+      if (!skip) uncompressed += header.size ?? 0;
+      if (skip || uncompressed > maxBytes) {
+        stream.on("end", () => next());
+        stream.resume();
+        if (!skip) fail(new Error(`profile archive exceeds ${maxBytes} bytes`));
+        return;
+      }
+      stream.pipe(pack.entry(header, next));
+    });
+    extract.on("finish", () => pack.finalize());
+    gzip.on("data", (c: Buffer) => {
+      compressed += c.length;
+      if (compressed > maxBytes) return fail(new Error(`profile archive exceeds ${maxBytes} bytes`));
       chunks.push(c);
+    });
+    gzip.on("end", () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks));
+    });
+    for (const st of [source, extract, pack, gzip] as { on: (ev: string, fn: (e: Error) => void) => void }[]) {
+      st.on("error", fail);
     }
-  };
-  const packing = pipeline(pack, createGzip({ level: 6 }), collect);
-  try {
-    await pipeline(source, extract);
-  } catch (e) {
-    pack.destroy(e as Error);
-    await packing.catch(() => undefined);
-    throw e;
-  }
-  await packing;
-  return Buffer.concat(chunks);
+    pack.pipe(gzip);
+    source.pipe(extract);
+  });
 }
 
 /** Gunzips a packed profile into a tar stream for the runtime to restore. */

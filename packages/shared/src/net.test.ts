@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkNavigableUrl, isBlockedHost, isBlockedIp, parseWhatwgIpv4 } from "./net.ts";
+import { checkNavigableUrl, inCidrs, isBlockedHost, isBlockedIp, parseWhatwgIpv4 } from "./net.ts";
 
 describe("isBlockedIp", () => {
   it.each([
@@ -44,4 +44,13 @@ describe("checkNavigableUrl", () => {
   it("blocks chrome:", () => expect(checkNavigableUrl("chrome://settings").ok).toBe(false));
   it("allows public https", () => expect(checkNavigableUrl("https://example.com/login").ok).toBe(true));
   it("rejects garbage", () => expect(checkNavigableUrl("not a url").ok).toBe(false));
+});
+
+describe("development allowlist", () => {
+  it("allows only listed CIDRs", () => {
+    expect(checkNavigableUrl("http://172.18.0.1:8080/", ["172.16.0.0/12"]).ok).toBe(true);
+    expect(checkNavigableUrl("http://10.0.0.1/", ["172.16.0.0/12"]).ok).toBe(false);
+    expect(checkNavigableUrl("http://localhost/", ["172.16.0.0/12"]).ok).toBe(false);
+    expect(inCidrs("192.168.1.1", [])).toBe(false);
+  });
 });
