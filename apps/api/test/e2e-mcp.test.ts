@@ -244,7 +244,7 @@ describe.skipIf(!dockerEnabled || !dbUrl)("MCP end-to-end (docker + db)", { time
 
     chain.balances.set(wallet.address.toLowerCase(), 1_000_000n);
     const now = Math.floor(Date.now() / 1000);
-    const authorization = { from: wallet.address, to: TREASURY as `0x${string}`, value: req.amount, validAfter: String(now - 5), validBefore: String(now + 300), nonce: `0x${randomBytes(32).toString("hex")}` as `0x${string}` };
+    const authorization = { from: wallet.address, to: TREASURY as `0x${string}`, value: req.amount, validAfter: String(now - 600), validBefore: String(now + 300), nonce: `0x${randomBytes(32).toString("hex")}` as `0x${string}` };
     const signature = await wallet.signTypedData({
       domain: { name: "Global Dollar", version: "1", chainId: CHAIN_ID, verifyingContract: USDG },
       types: transferWithAuthorizationTypes,

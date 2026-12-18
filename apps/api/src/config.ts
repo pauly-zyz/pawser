@@ -86,7 +86,9 @@ export type Config = z.infer<typeof schema>;
 export const DEV_MASTER_KEY = "ZGV2LW9ubHktcGF3c2VyLW1hc3Rlci1rZXktMzJieXQ=";
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const parsed = schema.safeParse(env);
+  // Treat empty values (KEY= in .env) as unset so optional settings stay optional.
+  const cleaned = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v !== ""));
+  const parsed = schema.safeParse(cleaned);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n");
     throw new Error(`Invalid configuration:\n${issues}`);
