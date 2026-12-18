@@ -29,6 +29,33 @@ const schema = z.object({
   MAX_PROFILES_PER_USER: z.coerce.number().int().min(1).default(10),
   MAX_ACTIVE_PER_USER: z.coerce.number().int().min(1).default(2),
   IDLE_TIMEOUT_MIN: z.coerce.number().positive().default(10),
+  /** Idle timeout while a human has taken over (live-view input counts as activity). */
+  TAKEOVER_IDLE_TIMEOUT_MIN: z.coerce.number().positive().default(30),
+  MAX_ARCHIVE_MB: z.coerce.number().int().positive().default(512),
+
+  // Secrets
+  /** 32 random bytes, base64. Wraps every per-profile data key and signs tickets. */
+  MASTER_KEY: z.string().min(40),
+
+  // Object storage
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_REGION: z.string().default("us-east-1"),
+  S3_BUCKET: z.string().default("pawser-profiles"),
+  S3_ACCESS_KEY_ID: z.string().min(1),
+  S3_SECRET_ACCESS_KEY: z.string().min(1),
+  S3_FORCE_PATH_STYLE: bool.default(true),
+
+  // Email (magic links). Without SMTP_URL the link is written to the API log (development only).
+  SMTP_URL: z.string().optional(),
+  MAIL_FROM: z.string().default("Pawser <no-reply@pawser.local>"),
+
+  // Credits
+  FREE_CREDIT_MINUTES: z.coerce.number().int().min(0).default(60),
+
+  // Rate limits
+  RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(120),
+  /** Comma-separated origins allowed to call the API from a browser (dashboard). */
+  CORS_ORIGINS: csv,
 });
 
 export type Config = z.infer<typeof schema>;

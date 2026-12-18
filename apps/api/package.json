@@ -12,6 +12,12 @@
     "db:deploy": "prisma migrate deploy"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1193.0",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/websocket": "^11.3.8",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@pawser/browser": "workspace:*",
     "@pawser/payments": "workspace:*",
     "@pawser/runtime": "workspace:*",
@@ -19,10 +25,18 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "fastify": "^5.12.10",
+    "nodemailer": "^10.6.7",
     "pg": "^8.16.3",
+    "playwright-core": "1.66.1",
+    "tar-stream": "^3.3.0",
+    "ws": "^8.23.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "prisma": "7.10.1"
+    "@types/nodemailer": "^8.0.2",
+    "@types/tar-stream": "^3.1.5",
+    "@types/ws": "^8.18.2",
+    "prisma": "7.10.1",
+    "vitest": "^5.1.2"
   }
 }

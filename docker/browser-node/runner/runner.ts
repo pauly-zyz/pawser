@@ -157,6 +157,31 @@ function internalCommand(method: string, params: object = {}): Promise<unknown> 
   });
 }
 
+// ---------------------------------------------------------------- readiness
+
+/**
+ * Ready once Chromium answers over the pipe and its startup tabs (new tab or
+ * restored session) exist. Connecting a controller while Chromium is still
+ * creating its first targets can leave Playwright waiting on a half-attached page.
+ */
+let ready = false;
+void (async () => {
+  const until = Date.now() + 30_000;
+  while (Date.now() < until && chromeAlive) {
+    const res = (await Promise.race([
+      internalCommand("Target.getTargets"),
+      new Promise((r) => setTimeout(() => r(null), 1000)),
+    ])) as { result?: { targetInfos?: { type: string; url: string }[] } } | null;
+    const pages = res?.result?.targetInfos?.filter((t) => t.type === "page") ?? [];
+    if (pages.length > 0 && pages.every((t) => t.url !== "")) break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  // Give a restored session a moment to finish opening its tabs.
+  await new Promise((r) => setTimeout(r, 750));
+  ready = true;
+  log("browser ready");
+})();
+
 // ---------------------------------------------------------------- shutdown
 
 async function closeChromeGracefully(): Promise<void> {
@@ -191,8 +216,9 @@ process.on("SIGINT", () => void shutdown(0));
 const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? "/", "http://x").pathname;
   if (req.method === "GET" && path === "/healthz") {
-    res.writeHead(chromeAlive ? 200 : 503, { "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: chromeAlive, shuttingDown }));
+    const ok = chromeAlive && ready && !shuttingDown;
+    res.writeHead(ok ? 200 : 503, { "content-type": "application/json" });
+    res.end(JSON.stringify({ ok, ready, shuttingDown }));
     return;
   }
   if (!checkToken(req)) {
