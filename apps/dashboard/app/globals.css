@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #fdf6ec;
+  --color-cream-2: #f7ead8;
+  --color-cream-3: #efdcc2;
+  --color-bark: #4a3426;
+  --color-bark-2: #6e4e39;
+  --color-bark-3: #8a6a55;
+  --color-beagle: #d9772b;
+  --color-beagle-dark: #b55e1d;
+  --color-leash: #c0392b;
+  --color-moss: #5f8a4e;
+  --font-sans: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radius-xl2: 1.25rem;
+}
+
+@layer base {
+  html {
+    background: var(--color-cream);
+    color: var(--color-bark);
+  }
+  body {
+    min-height: 100vh;
+    /* subtle paw-print pattern */
+    background-image: radial-gradient(circle at 1px 1px, rgb(217 119 43 / 0.08) 1.5px, transparent 0);
+    background-size: 28px 28px;
+  }
+  ::selection {
+    background: rgb(217 119 43 / 0.25);
+  }
+}
+
+@utility card {
+  @apply rounded-2xl border border-cream-3 bg-white/80 p-5 shadow-[0_2px_0_0_rgb(74_52_38/0.06)] backdrop-blur;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-beagle text-white shadow-[0_3px_0_0_var(--color-beagle-dark)] hover:brightness-105 active:translate-y-px active:shadow-none;
+}
+@utility btn-secondary {
+  @apply btn border border-cream-3 bg-cream text-bark hover:bg-cream-2;
+}
+@utility btn-danger {
+  @apply btn border border-leash/30 bg-white text-leash hover:bg-leash/5;
+}
+@utility input {
+  @apply w-full rounded-xl border border-cream-3 bg-white px-3 py-2 text-sm outline-none placeholder:text-bark-3 focus:border-beagle focus:ring-2 focus:ring-beagle/20;
+}
+@utility label {
+  @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-bark-3;
+}
+@utility code {
+  @apply rounded-xl bg-bark px-4 py-3 font-mono text-xs leading-relaxed text-cream;
+}

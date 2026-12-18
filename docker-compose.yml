@@ -47,8 +47,17 @@ services:
     container_name: pawser-api
     env_file: [{ path: .env, required: false }]
     environment:
+      NODE_ENV: development
       DATABASE_URL: postgresql://pawser:pawser@postgres:5432/pawser
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4000}
+      PUBLIC_DASHBOARD_URL: ${PUBLIC_DASHBOARD_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      # Development-only default; set your own (openssl rand -base64 32) in .env.
+      # The API refuses this well-known key when NODE_ENV=production.
+      MASTER_KEY: ${MASTER_KEY:-ZGV2LW9ubHktcGF3c2VyLW1hc3Rlci1rZXktMzJieXQ=}
       S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-pawser}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-pawser-dev-secret}
       SMTP_URL: smtp://mailpit:1025
       BROWSER_IMAGE: ${BROWSER_IMAGE:-pawser/browser-node:dev}
       RUNTIME_ACCESS: direct
@@ -58,10 +67,22 @@ services:
     # This is root-equivalent on the host: see DECISIONS.md before deploying.
     volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
     ports: ["127.0.0.1:4000:4000"]
+    # Running browsers are saved (encrypted) on shutdown; give them time.
+    stop_grace_period: 90s
     depends_on:
       postgres: { condition: service_healthy }
       minio: { condition: service_started }
       browser-node: { condition: service_completed_successfully }
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: apps/dashboard/Dockerfile
+    image: pawser/dashboard:dev
+    environment:
+      PAWSER_API_URL: http://api:4000
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [api]
 
 volumes:
   pgdata:

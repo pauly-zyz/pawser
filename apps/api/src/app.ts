@@ -46,7 +46,13 @@ export async function buildApp(s: Services): Promise<FastifyInstance> {
       error: { code: "rate_limited", message: `Too many requests. Retry in ${Math.ceil(ctx.ttl / 1000)}s.` },
     }),
   });
-  await app.register(websocket, { options: { maxPayload: 4 * 1024 * 1024 } });
+  await app.register(websocket, {
+    options: {
+      maxPayload: 4 * 1024 * 1024,
+      // noVNC may request the "binary" subprotocol; browsers drop the socket if it is not echoed.
+      handleProtocols: (protocols) => (protocols.has("binary") ? "binary" : false),
+    },
+  });
 
   app.setErrorHandler((err: FastifyError | AppError | ZodError, req, reply) => {
     if (err instanceof AppError) return reply.code(err.status).send({ error: { code: err.code, message: err.message } });

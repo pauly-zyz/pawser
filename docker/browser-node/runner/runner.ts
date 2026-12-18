@@ -69,6 +69,8 @@ rmSync(VNC_SOCK, { force: true });
 const x11vnc = startProcess("x11vnc", [
   "-display", DISPLAY, "-rfbport", "0", "-unixsock", VNC_SOCK, "-forever", "-shared",
   "-nopw", "-quiet", "-noxdamage", "-ncache", "0",
+  // Use XKEYBOARD for keysym→keycode mapping (Xvfb has no real keyboard; without it typed text can be lost).
+  "-xkb",
 ]);
 await waitFor(() => existsSync(VNC_SOCK), 10_000, "x11vnc");
 
@@ -86,6 +88,8 @@ const chromeArgs = [
   "--no-default-browser-check",
   "--restore-last-session",
   "--hide-crash-restore-bubble",
+  // Suppresses the "unsupported command-line flag" and automation info bars.
+  "--test-type",
   "--password-store=basic",
   "--disable-dev-shm-usage",
   "--disable-background-networking",

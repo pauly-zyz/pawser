@@ -36,6 +36,21 @@ describe("RfbClientFilter", () => {
     expect(Buffer.concat(out).equals(all)).toBe(true);
   });
 
+  it("parses the extended-clipboard pseudo message (negative length)", () => {
+    const f = new RfbClientFilter(() => false);
+    f.push(handshake);
+    const ext = Buffer.from("06000000fffffff81f00000100000000", "hex");
+    expect(f.push(Buffer.concat([ext, fbRequest])).equals(fbRequest)).toBe(true);
+  });
+
+  it("filters QEMU extended key events and passes fences", () => {
+    const f = new RfbClientFilter(() => false);
+    f.push(handshake);
+    const qemuKey = Buffer.from([255, 0, 0, 1, 0, 0, 0, 0x61, 0, 0, 0, 30]);
+    const fence = Buffer.from([248, 0, 0, 0, 0, 0, 0, 3, 2, 0xaa, 0xbb]);
+    expect(f.push(Buffer.concat([qemuKey, fence])).equals(fence)).toBe(true);
+  });
+
   it("closes on unknown message types", () => {
     const f = new RfbClientFilter(() => true);
     f.push(handshake);

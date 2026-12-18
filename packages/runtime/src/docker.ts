@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import type { Readable } from "node:stream";
 import Docker from "dockerode";
 import { BLOCKED_IPV4_CIDRS } from "@pawser/shared";
@@ -63,6 +64,9 @@ export class DockerRuntime implements Runtime {
   readonly docker: Docker;
   private readonly opts: DockerRuntimeOptions;
   private readonly prefix: string;
+  /** Flipped to false the first time the IPv6 sysctl turns out to be unsupported. */
+  // Same kernel as the browser containers: if it has no IPv6 there is no sysctl to set.
+  private ipv6SysctlWorks = existsSync("/proc/sys/net/ipv6/conf/all/disable_ipv6");
 
   constructor(opts: DockerRuntimeOptions) {
     this.opts = opts;
@@ -142,7 +146,7 @@ export class DockerRuntime implements Runtime {
     ];
     if (this.opts.allowCidrs?.length) env.push(`PAWSER_ALLOW_CIDRS=${this.opts.allowCidrs.join(",")}`);
 
-    const container = await this.docker.createContainer({
+    const create = (withSysctl: boolean) => this.docker.createContainer({
       name,
       Image: this.opts.image,
       Env: env,
@@ -175,17 +179,29 @@ export class DockerRuntime implements Runtime {
         RestartPolicy: { Name: "no" },
         PortBindings:
           this.opts.access === "published" ? { [`${RUNNER_PORT}/tcp`]: [{ HostIp: "127.0.0.1", HostPort: "" }] } : undefined,
-        Sysctls: this.opts.disableIpv6 ? { "net.ipv6.conf.all.disable_ipv6": "1" } : undefined,
+        Sysctls: withSysctl ? { "net.ipv6.conf.all.disable_ipv6": "1" } : undefined,
         LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "2" } },
       },
     });
+    let container = await create(!!this.opts.disableIpv6 && this.ipv6SysctlWorks);
 
     try {
       if (opts.restore) {
         // Works on a created (not yet started) container; the volume is mounted for the copy.
         await container.putArchive(opts.restore, { path: "/profile" });
       }
-      await container.start();
+      try {
+        await container.start();
+      } catch (e) {
+        // Kernels without IPv6 have no disable_ipv6 sysctl. IPv6 egress is still
+        // dropped by ip6tables in the entrypoint, so retry without the sysctl.
+        if (!String(e).includes("disable_ipv6")) throw e;
+        this.ipv6SysctlWorks = false;
+        await container.remove({ force: true });
+        container = await create(false);
+        if (opts.restore) throw new RuntimeError("retry_restore", "restore stream already consumed; retry start");
+        await container.start();
+      }
       const instance = await this.instanceFromContainer(container.id);
       if (!instance) throw new RuntimeError("start_failed", "container vanished after start");
       await readyWithin(

@@ -82,6 +82,9 @@ const schema = z.object({
 
 export type Config = z.infer<typeof schema>;
 
+/** Well-known development key used by docker-compose.yml when MASTER_KEY is unset. */
+export const DEV_MASTER_KEY = "ZGV2LW9ubHktcGF3c2VyLW1hc3Rlci1rZXktMzJieXQ=";
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = schema.safeParse(env);
   if (!parsed.success) {
@@ -89,6 +92,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid configuration:\n${issues}`);
   }
   const cfg = parsed.data;
+  if (cfg.NODE_ENV === "production" && cfg.MASTER_KEY === DEV_MASTER_KEY) {
+    throw new Error("MASTER_KEY is the public development default; generate your own with: openssl rand -base64 32");
+  }
   if (cfg.NODE_ENV === "production" && cfg.RUNTIME_ALLOW_CIDRS.length > 0) {
     throw new Error("RUNTIME_ALLOW_CIDRS punches holes in the private-network block and is refused in production");
   }
